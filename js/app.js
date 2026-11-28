@@ -107,31 +107,39 @@ async function cargarEncuestaDesdeBD(depositoId) {
         const resp = await fetch(`/api/encuesta/${encodeURIComponent(depositoId)}`);
         if (!resp.ok) return;
         const data = await resp.json();
-        if (!data.registro || !currentRelave) {
-            if (statusEl) statusEl.textContent = "Sin respuesta de Google Forms en BD para este relave (usando base del modelo).";
+
+        if (!data.consolidado || !currentRelave) {
+            if (statusEl) {
+                statusEl.className = "text-[11px] text-amber-300 bg-amber-950/60 border border-amber-800/60 px-2.5 py-1 rounded";
+                statusEl.textContent = "Sin respuestas de Google Forms en BD (usando base del modelo).";
+            }
             return;
         }
 
-        const reg = data.registro;
-        if (reg.distancia_km) {
-            currentRelave.distanciaComunidadKm = parseFloat(reg.distancia_km);
+        const c = data.consolidado;
+        const total = c.total_encuestas;
+
+        if (!isNaN(c.distancia_km)) {
+            currentRelave.distanciaComunidadKm = c.distancia_km;
             const sliderDist = document.getElementById('slider-distancia');
             const valDist = document.getElementById('val-distancia');
-            if (sliderDist) sliderDist.value = currentRelave.distanciaComunidadKm;
-            if (valDist) valDist.textContent = `${currentRelave.distanciaComunidadKm.toFixed(1)} km`;
-        }
-        if (reg.empleo_estimado_personas) {
-            currentRelave.empleosEstimados = parseInt(reg.empleo_estimado_personas, 10);
+            if (sliderDist) sliderDist.value = c.distancia_km;
+            if (valDist) valDist.textContent = `${c.distancia_km.toFixed(1)} km`;
         }
 
+        if (!isNaN(c.empleo_estimado_personas)) {
+            currentRelave.empleosEstimados = c.empleo_estimado_personas;
+        }
+
+        currentRelave.totalEncuestas = total;
         currentRelave.riesgosSociales = [
             {
                 grupo: "Trabajadores",
                 aspecto: "Exposición a vapores y aerosoles ácidos",
                 esPositivo: false,
-                severidad: parseInt(reg.sev_vapores, 10) || 2,
-                prob: parseInt(reg.prob_vapores, 10) || 2,
-                justificacionSeveridad: reg.just_vapores || "Respuesta encuesta Google Forms.",
+                severidad: c.sev_vapores || 2,
+                prob: c.prob_vapores || 2,
+                justificacionSeveridad: c.just_vapores,
                 mitigacion: "Uso obligatorio de EPP respiratorio y extracción forzada.",
                 responsable: "Prevencionista de Riesgos"
             },
@@ -139,19 +147,19 @@ async function cargarEncuestaDesdeBD(depositoId) {
                 grupo: "Trabajadores",
                 aspecto: "Accidentabilidad física y exposición a corriente eléctrica",
                 esPositivo: false,
-                severidad: parseInt(reg.sev_electrico, 10) || 3,
-                prob: parseInt(reg.prob_electrico, 10) || 2,
-                justificacionSeveridad: reg.just_electrico || "Respuesta encuesta Google Forms.",
+                severidad: c.sev_electrico || 3,
+                prob: c.prob_electrico || 2,
+                justificacionSeveridad: c.just_electrico,
                 mitigacion: "Protocolos LOTO, aislamiento de celdas y corte diferencial.",
                 responsable: "Prevencionista de Riesgos"
             },
             {
                 grupo: "Trabajadores",
-                aspecto: `Generación de empleo local (${currentRelave.empleosEstimados || 45} puestos est.)`,
+                aspecto: `Generación de empleo local (${currentRelave.empleosEstimados} puestos prom.)`,
                 esPositivo: true,
-                severidad: (currentRelave.empleosEstimados || 45) >= 60 ? 1 : ((currentRelave.empleosEstimados || 45) >= 30 ? 2 : 3),
+                severidad: currentRelave.empleosEstimados >= 60 ? 1 : (currentRelave.empleosEstimados >= 30 ? 2 : 3),
                 prob: 3,
-                justificacionSeveridad: reg.just_empleo || "Aporte laboral local reportado en encuesta.",
+                justificacionSeveridad: c.just_empleo,
                 mitigacion: "Programas de contratación local y capacitación técnica.",
                 responsable: "RR.HH. y Relacionamiento"
             },
@@ -159,9 +167,9 @@ async function cargarEncuestaDesdeBD(depositoId) {
                 grupo: "Comunidad Local",
                 aspecto: "Material Particulado (MP10) por polvo en suspensión",
                 esPositivo: false,
-                severidad: parseInt(reg.sev_mp10, 10) || 3,
-                prob: parseInt(reg.prob_mp10, 10) || 3,
-                justificacionSeveridad: reg.just_mp10 || "Respuesta encuesta Google Forms.",
+                severidad: c.sev_mp10 || 3,
+                prob: c.prob_mp10 || 3,
+                justificacionSeveridad: c.just_mp10,
                 mitigacion: "Supresión química de polvo y riego controlado.",
                 responsable: "Área de Operaciones"
             },
@@ -169,9 +177,9 @@ async function cargarEncuestaDesdeBD(depositoId) {
                 grupo: "Comunidad Local",
                 aspecto: "Aceptabilidad comunitaria y ruido perimetral",
                 esPositivo: false,
-                severidad: parseInt(reg.sev_ruido, 10) || 2,
-                prob: parseInt(reg.prob_ruido, 10) || 2,
-                justificacionSeveridad: reg.just_ruido || "Respuesta encuesta Google Forms.",
+                severidad: c.sev_ruido || 2,
+                prob: c.prob_ruido || 2,
+                justificacionSeveridad: c.just_ruido,
                 mitigacion: "Sin sopladores mecánicos ruidosos y mesas de diálogo.",
                 responsable: "Relacionamiento Comunitario"
             },
@@ -179,9 +187,9 @@ async function cargarEncuestaDesdeBD(depositoId) {
                 grupo: "Entorno Hídrico",
                 aspecto: "Competencia y estrés hídrico en la cuenca local",
                 esPositivo: false,
-                severidad: parseInt(reg.sev_hidrico, 10) || 3,
-                prob: parseInt(reg.prob_hidrico, 10) || 2,
-                justificacionSeveridad: reg.just_hidrico || "Respuesta encuesta Google Forms.",
+                severidad: c.sev_hidrico || 3,
+                prob: c.prob_hidrico || 2,
+                justificacionSeveridad: c.just_hidrico,
                 mitigacion: "Maximización de recirculación de agua (>85%).",
                 responsable: "Ingeniería de Procesos"
             }
@@ -189,11 +197,12 @@ async function cargarEncuestaDesdeBD(depositoId) {
 
         saveToStorage();
         if (statusEl) {
-            statusEl.textContent = `Encuesta sincronizada desde PostgreSQL (Rol: ${reg.respondiente_rol || 'Evaluador'}).`;
+            statusEl.className = "text-[11px] text-emerald-300 bg-emerald-950/70 border border-emerald-700/70 px-2.5 py-1 rounded font-medium";
+            statusEl.innerHTML = `<i class="fa-solid fa-users mr-1"></i> Matriz consolidada desde <strong>${total}</strong> ${total === 1 ? 'encuesta' : 'encuestas'} en PostgreSQL`;
         }
         updateDashboard();
     } catch (_) {
-        // Sin conexión a backend o BD; mantiene datos locales
+        // Mantiene respaldo local si no hay red
     }
 }
 
@@ -432,14 +441,14 @@ function calcularMatrizDinamica() {
 
         if (item.aspecto.includes("vapores y aerosoles")) {
             if (densidadJ > 200 || ehVal > 600) {
-                sev = Math.min(4, item.severidad + 1);
+                sev = Math.min(4, Number((item.severidad + 0.5).toFixed(1)));
                 aspecto += " [Alta Exigencia Cinética]";
                 mitigacion += " Reforzar extracción forzada y EPP avanzado.";
                 justificacion += " Ajustado por alta densidad de corriente o Eh.";
             }
         } else if (item.aspecto.includes("corriente eléctrica")) {
             if (densidadJ > 180) {
-                prob = Math.min(4, item.prob + 1);
+                prob = Math.min(4, Number((item.prob + 0.5).toFixed(1)));
                 aspecto += ` [J = ${densidadJ} A/m²]`;
                 justificacion += ` Probabilidad ajustada por densidad de corriente (${densidadJ} A/m²).`;
             }
@@ -447,14 +456,14 @@ function calcularMatrizDinamica() {
             const empleos = currentRelave.empleosEstimados || 45;
             sev = empleos >= 60 ? 1 : (empleos >= 30 ? 2 : 3);
             prob = 3;
-            aspecto = `Generación de empleo local (${empleos} puestos est.)`;
+            aspecto = `Generación de empleo local (${empleos} puestos prom.)`;
         } else if (item.aspecto.includes("MP10")) {
-            sev = Math.min(4, Math.max(1, Math.round((distanciaKm < 5 ? 4 : (distanciaKm <= 12 ? 3 : 2)) * (factorCercania >= 1.2 ? 1.1 : 0.95))));
+            sev = Math.min(4, Math.max(1, Number((item.severidad * (factorCercania >= 1.2 ? 1.1 : 0.95)).toFixed(1))));
             aspecto += ` [Distancia: ${distanciaKm} km]`;
             justificacion = `Distancia ${distanciaKm} km: ${justificacion}`;
         } else if (item.aspecto.includes("ruido perimetral")) {
             if (tipoEnergia === 'solar') {
-                prob = Math.max(1, Number((item.prob - 1).toFixed(1)));
+                prob = Math.max(1, Number((item.prob - 0.5).toFixed(1)));
                 aspecto += ` [Solar + ${distanciaKm} km]`;
             } else {
                 prob = Math.min(4, Number((item.prob * factorCercania).toFixed(1)));
@@ -463,7 +472,7 @@ function calcularMatrizDinamica() {
             justificacion = `Distancia ${distanciaKm} km: ${justificacion}`;
         } else if (item.aspecto.includes("estrés hídrico")) {
             if (recircAgua >= 85) {
-                prob = Math.max(1, item.prob - 1);
+                prob = Math.max(1, Number((item.prob - 0.5).toFixed(1)));
                 aspecto += ` [Recirculación ${recircAgua}%]`;
             }
         }
@@ -506,16 +515,19 @@ function renderMatrizSocial() {
             ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px]">Positivo</span>`
             : '';
 
+        const sevFormateada = Number.isInteger(item.sev) ? item.sev : item.sev.toFixed(1);
+        const probFormateada = Number.isInteger(item.prob) ? item.prob : item.prob.toFixed(1);
+
         const tr = document.createElement('tr');
         tr.className = "hover:bg-slate-800/40 transition";
         tr.innerHTML = `
             <td class="p-2.5 font-semibold text-cyan-400">${item.grupo}</td>
             <td class="p-2.5 text-slate-200">${item.aspecto}${etiquetaPositiva}</td>
             <td class="p-2.5 text-center font-mono">
-                <div class="font-bold text-white">${item.sev}</div>
-                <div class="text-[10px] text-slate-400 font-sans text-left mt-0.5 max-w-[220px]">${item.justificacion}</div>
+                <div class="font-bold text-white">${sevFormateada}</div>
+                <div class="text-[10px] text-slate-400 font-sans text-left mt-0.5 max-w-[240px]">${item.justificacion}</div>
             </td>
-            <td class="p-2.5 text-center font-mono">${Number.isInteger(item.prob) ? item.prob : item.prob.toFixed(1)}</td>
+            <td class="p-2.5 text-center font-mono">${probFormateada}</td>
             <td class="p-2.5 text-center font-bold">
                 <span class="px-2 py-0.5 rounded border text-[10px] ${badgeClass}">${item.pis.toFixed(1)} (${textoRiesgo})</span>
             </td>
