@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initCharts();
     loadPersistedData();
     setupEventListeners();
-    updateDashboard();
+    sincronizarDistanciaYDashboard();
 });
 
 function loadPersistedData() {
@@ -30,11 +30,10 @@ function resetStorage() {
         localStorage.removeItem(STORAGE_KEY);
         currentRelave = null;
         loadPersistedData();
-        updateDashboard();
+        sincronizarDistanciaYDashboard();
     }
 }
 
-// FUNCIÓN DE ELIMINACIÓN DE DEPÓSITO SINCRONIZADA
 function deleteRelave(id) {
     const target = relavesData.find(r => r.id === id);
     if (!target) return;
@@ -51,7 +50,7 @@ function deleteRelave(id) {
     }
 
     populateSelect();
-    updateDashboard();
+    sincronizarDistanciaYDashboard();
 }
 
 function populateSelect() {
@@ -90,6 +89,114 @@ function populateSelect() {
     select.value = currentRelave.id;
 }
 
+function sincronizarDistanciaYDashboard() {
+    if (currentRelave) {
+        const dist = currentRelave.distanciaComunidadKm ?? 8.0;
+        const sliderDist = document.getElementById('slider-distancia');
+        const valDist = document.getElementById('val-distancia');
+        if (sliderDist) sliderDist.value = dist;
+        if (valDist) valDist.textContent = `${Number(dist).toFixed(1)} km`;
+        cargarEncuestaDesdeBD(currentRelave.id);
+    }
+    updateDashboard();
+}
+
+async function cargarEncuestaDesdeBD(depositoId) {
+    const statusEl = document.getElementById('encuesta-bd-status');
+    try {
+        const resp = await fetch(`/api/encuesta/${encodeURIComponent(depositoId)}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!data.registro || !currentRelave) {
+            if (statusEl) statusEl.textContent = "Sin respuesta de Google Forms en BD para este relave (usando base del modelo).";
+            return;
+        }
+
+        const reg = data.registro;
+        if (reg.distancia_km) {
+            currentRelave.distanciaComunidadKm = parseFloat(reg.distancia_km);
+            const sliderDist = document.getElementById('slider-distancia');
+            const valDist = document.getElementById('val-distancia');
+            if (sliderDist) sliderDist.value = currentRelave.distanciaComunidadKm;
+            if (valDist) valDist.textContent = `${currentRelave.distanciaComunidadKm.toFixed(1)} km`;
+        }
+        if (reg.empleo_estimado_personas) {
+            currentRelave.empleosEstimados = parseInt(reg.empleo_estimado_personas, 10);
+        }
+
+        currentRelave.riesgosSociales = [
+            {
+                grupo: "Trabajadores",
+                aspecto: "Exposición a vapores y aerosoles ácidos",
+                esPositivo: false,
+                severidad: parseInt(reg.sev_vapores, 10) || 2,
+                prob: parseInt(reg.prob_vapores, 10) || 2,
+                justificacionSeveridad: reg.just_vapores || "Respuesta encuesta Google Forms.",
+                mitigacion: "Uso obligatorio de EPP respiratorio y extracción forzada.",
+                responsable: "Prevencionista de Riesgos"
+            },
+            {
+                grupo: "Trabajadores",
+                aspecto: "Accidentabilidad física y exposición a corriente eléctrica",
+                esPositivo: false,
+                severidad: parseInt(reg.sev_electrico, 10) || 3,
+                prob: parseInt(reg.prob_electrico, 10) || 2,
+                justificacionSeveridad: reg.just_electrico || "Respuesta encuesta Google Forms.",
+                mitigacion: "Protocolos LOTO, aislamiento de celdas y corte diferencial.",
+                responsable: "Prevencionista de Riesgos"
+            },
+            {
+                grupo: "Trabajadores",
+                aspecto: `Generación de empleo local (${currentRelave.empleosEstimados || 45} puestos est.)`,
+                esPositivo: true,
+                severidad: (currentRelave.empleosEstimados || 45) >= 60 ? 1 : ((currentRelave.empleosEstimados || 45) >= 30 ? 2 : 3),
+                prob: 3,
+                justificacionSeveridad: reg.just_empleo || "Aporte laboral local reportado en encuesta.",
+                mitigacion: "Programas de contratación local y capacitación técnica.",
+                responsable: "RR.HH. y Relacionamiento"
+            },
+            {
+                grupo: "Comunidad Local",
+                aspecto: "Material Particulado (MP10) por polvo en suspensión",
+                esPositivo: false,
+                severidad: parseInt(reg.sev_mp10, 10) || 3,
+                prob: parseInt(reg.prob_mp10, 10) || 3,
+                justificacionSeveridad: reg.just_mp10 || "Respuesta encuesta Google Forms.",
+                mitigacion: "Supresión química de polvo y riego controlado.",
+                responsable: "Área de Operaciones"
+            },
+            {
+                grupo: "Comunidad Local",
+                aspecto: "Aceptabilidad comunitaria y ruido perimetral",
+                esPositivo: false,
+                severidad: parseInt(reg.sev_ruido, 10) || 2,
+                prob: parseInt(reg.prob_ruido, 10) || 2,
+                justificacionSeveridad: reg.just_ruido || "Respuesta encuesta Google Forms.",
+                mitigacion: "Sin sopladores mecánicos ruidosos y mesas de diálogo.",
+                responsable: "Relacionamiento Comunitario"
+            },
+            {
+                grupo: "Entorno Hídrico",
+                aspecto: "Competencia y estrés hídrico en la cuenca local",
+                esPositivo: false,
+                severidad: parseInt(reg.sev_hidrico, 10) || 3,
+                prob: parseInt(reg.prob_hidrico, 10) || 2,
+                justificacionSeveridad: reg.just_hidrico || "Respuesta encuesta Google Forms.",
+                mitigacion: "Maximización de recirculación de agua (>85%).",
+                responsable: "Ingeniería de Procesos"
+            }
+        ];
+
+        saveToStorage();
+        if (statusEl) {
+            statusEl.textContent = `Encuesta sincronizada desde PostgreSQL (Rol: ${reg.respondiente_rol || 'Evaluador'}).`;
+        }
+        updateDashboard();
+    } catch (_) {
+        // Sin conexión a backend o BD; mantiene datos locales
+    }
+}
+
 function setupEventListeners() {
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -114,10 +221,9 @@ function setupEventListeners() {
 
     document.getElementById('relave-select').addEventListener('change', (e) => {
         currentRelave = relavesData.find(r => r.id === e.target.value);
-        updateDashboard();
+        sincronizarDistanciaYDashboard();
     });
 
-    // Botón eliminar depósito actualmente seleccionado
     const btnDeleteSelected = document.getElementById('btn-delete-selected');
     if (btnDeleteSelected) {
         btnDeleteSelected.addEventListener('click', () => {
@@ -131,17 +237,17 @@ function setupEventListeners() {
 
     document.getElementById('filter-tipologia').addEventListener('change', () => {
         populateSelect();
-        updateDashboard();
+        sincronizarDistanciaYDashboard();
     });
 
     document.getElementById('filter-riesgo').addEventListener('change', () => {
         populateSelect();
-        updateDashboard();
+        sincronizarDistanciaYDashboard();
     });
 
     document.getElementById('btn-reset-storage').addEventListener('click', resetStorage);
 
-    const sliders = ['conductividad', 'eh', 'corriente', 'agua'];
+    const sliders = ['conductividad', 'eh', 'corriente', 'agua', 'distancia'];
     sliders.forEach(id => {
         const el = document.getElementById(`slider-${id}`);
         if (el) {
@@ -151,8 +257,12 @@ function setupEventListeners() {
                 if (id === 'eh') suffix = ' mV';
                 if (id === 'corriente') suffix = ' A/m²';
                 if (id === 'agua') suffix = '%';
+                if (id === 'distancia') suffix = ' km';
 
                 document.getElementById(`val-${id}`).textContent = `${e.target.value}${suffix}`;
+                if (id === 'distancia' && currentRelave) {
+                    currentRelave.distanciaComunidadKm = parseFloat(e.target.value);
+                }
                 updateDashboard();
             });
         }
@@ -182,6 +292,9 @@ function setupEventListeners() {
 
     document.getElementById('form-nuevo-relave').addEventListener('submit', (e) => {
         e.preventDefault();
+        const distanciaKm = parseFloat(document.getElementById('add-distancia').value) || 8.0;
+        const empleos = parseInt(document.getElementById('add-empleos').value, 10) || 45;
+
         const nuevoRelave = {
             id: document.getElementById('add-id').value,
             nombre: document.getElementById('add-nombre').value,
@@ -197,13 +310,10 @@ function setupEventListeners() {
             leyFe: parseFloat(document.getElementById('add-ley-fe').value),
             leyAu: parseFloat(document.getElementById('add-ley-au').value),
             baseEnergia: parseFloat(document.getElementById('add-energia').value),
+            distanciaComunidadKm: distanciaKm,
+            empleosEstimados: empleos,
             comunidades: document.getElementById('add-comunidades').value,
-            riesgosSociales: [
-                { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 2, prob: 2, mitigacion: "Uso de EPP y extracción.", responsable: "Prevención" },
-                { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10)", severidad: 3, prob: 3, mitigacion: "Supresión de polvo.", responsable: "Operaciones" },
-                { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 3, prob: 2, mitigacion: "Mesas de diálogo y sin sopladores.", responsable: "Comunidades" },
-                { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 3, prob: 3, mitigacion: "Recirculación hídrica.", responsable: "Procesos" }
-            ]
+            riesgosSociales: crearCriteriosSocialesBase(distanciaKm, empleos)
         };
 
         relavesData.push(nuevoRelave);
@@ -211,8 +321,8 @@ function setupEventListeners() {
         populateSelect();
         currentRelave = nuevoRelave;
         document.getElementById('relave-select').value = nuevoRelave.id;
-        
-        updateDashboard();
+
+        sincronizarDistanciaYDashboard();
         closeModal();
         e.target.reset();
     });
@@ -225,7 +335,6 @@ function setupEventListeners() {
 function updateDashboard() {
     const tipoEnergia = document.getElementById('select-energia').value;
 
-    // Manejo seguro si se eliminan todos los depósitos
     if (!currentRelave) {
         document.getElementById('kpi-energia').innerHTML = `0.0 <span class="text-xs text-slate-400 font-normal">kWh/t</span>`;
         document.getElementById('kpi-agua').innerHTML = `0.00 <span class="text-xs text-slate-400 font-normal">m³/t</span>`;
@@ -250,8 +359,8 @@ function updateDashboard() {
     const sobrepotencialOhmico = (densidadJ / (conductividad * 10));
     const voltajeCelda = (vTermodinamico + sobrepotencialOhmico).toFixed(2);
 
-    const masaMolarCarbon = 12.011; 
-    const faraday = 96485; 
+    const masaMolarCarbon = 12.011;
+    const faraday = 96485;
     const fEfectividad = 0.85;
     const desgasteCarbonKg = ((densidadJ * masaMolarCarbon * 3600 * 5) / (4 * faraday * 1000 * fEfectividad)).toFixed(2);
 
@@ -285,7 +394,7 @@ function updateDashboard() {
     document.getElementById('p-electrodo').textContent = `${desgasteCarbonKg} kg/t`;
     document.getElementById('p-voltaje').textContent = `${voltajeCelda} V`;
     document.getElementById('p-ef-agua').textContent = `${recircAgua}%`;
-    
+
     document.getElementById('bar-electrodo').style.width = `${Math.min(desgasteCarbonKg * 25, 100)}%`;
     document.getElementById('bar-agua').style.width = `${recircAgua}%`;
 
@@ -298,89 +407,128 @@ function updateDashboard() {
     chartProcesos.data.datasets[0].data = [consumoEnergiaTotal, consumoAguaFresca * 10, emisionesCO2];
     chartProcesos.update();
 
-    chartRadar.data.datasets[0].data = [
-        currentRelave.riesgoEstructural === 'Alto' ? 5 : (currentRelave.riesgoEstructural === 'Medio' ? 3 : 2),
-        Math.abs(7.5 - currentRelave.ph) + 1,
-        currentRelave.riesgosSociales ? currentRelave.riesgosSociales[2].severidad : 3,
-        currentRelave.riesgosSociales ? currentRelave.riesgosSociales[1].severidad : 3,
-        100 - recircAgua > 40 ? 4 : 2
-    ];
-    chartRadar.update();
-
     renderTable(tipoEnergia);
 }
 
-function renderMatrizSocial() {
-    if (!currentRelave || !currentRelave.riesgosSociales) return;
-
-    const tbody = document.getElementById('tabla-matriz-social-body');
-    if (!tbody) return;
-    tbody.innerHTML = '';
+function calcularMatrizDinamica() {
+    if (!currentRelave || !currentRelave.riesgosSociales) {
+        return { filas: [], valoresRadar: [0, 0, 0, 0, 0, 0] };
+    }
 
     const recircAgua = parseFloat(document.getElementById('slider-agua').value) || 85;
     const densidadJ = parseFloat(document.getElementById('slider-corriente').value) || 120;
     const ehVal = parseFloat(document.getElementById('slider-eh').value) || 450;
     const tipoEnergia = document.getElementById('select-energia').value || 'red';
+    const distanciaKm = parseFloat(document.getElementById('slider-distancia')?.value ?? currentRelave.distanciaComunidadKm ?? 8);
 
-    currentRelave.riesgosSociales.forEach(item => {
-        let probDinamica = item.prob;
-        let sevDinamica = item.severidad;
-        let aspectoTexto = item.aspecto;
-        let mitigacionTexto = item.mitigacion;
+    const factorCercania = distanciaKm < 5 ? 1.25 : (distanciaKm <= 12 ? 1.0 : 0.8);
 
-        if (item.aspecto.includes("estrés hídrico") && recircAgua >= 85) {
-            probDinamica = Math.max(1, item.prob - 1);
-            aspectoTexto += ` (Optimizado: Recirculación ${recircAgua}%)`;
-        }
+    const filas = currentRelave.riesgosSociales.map(item => {
+        let sev = item.severidad;
+        let prob = item.prob;
+        let aspecto = item.aspecto;
+        let mitigacion = item.mitigacion;
+        let justificacion = item.justificacionSeveridad || "Evaluación semicuantitativa base.";
 
-        if (item.aspecto.includes("vapores y aerosoles ácidos")) {
+        if (item.aspecto.includes("vapores y aerosoles")) {
             if (densidadJ > 200 || ehVal > 600) {
-                sevDinamica = Math.min(4, item.severidad + 1);
-                aspectoTexto += " [Alta Exigencia Cinética]";
-                mitigacionTexto += " Reforzar extracción forzada y EPP avanzado.";
-            } else {
-                aspectoTexto += " [Operación Estándar]";
+                sev = Math.min(4, item.severidad + 1);
+                aspecto += " [Alta Exigencia Cinética]";
+                mitigacion += " Reforzar extracción forzada y EPP avanzado.";
+                justificacion += " Ajustado por alta densidad de corriente o Eh.";
             }
-        }
-
-        if (item.aspecto.includes("Aceptabilidad comunitaria")) {
+        } else if (item.aspecto.includes("corriente eléctrica")) {
+            if (densidadJ > 180) {
+                prob = Math.min(4, item.prob + 1);
+                aspecto += ` [J = ${densidadJ} A/m²]`;
+                justificacion += ` Probabilidad ajustada por densidad de corriente (${densidadJ} A/m²).`;
+            }
+        } else if (item.aspecto.includes("empleo local")) {
+            const empleos = currentRelave.empleosEstimados || 45;
+            sev = empleos >= 60 ? 1 : (empleos >= 30 ? 2 : 3);
+            prob = 3;
+            aspecto = `Generación de empleo local (${empleos} puestos est.)`;
+        } else if (item.aspecto.includes("MP10")) {
+            sev = Math.min(4, Math.max(1, Math.round((distanciaKm < 5 ? 4 : (distanciaKm <= 12 ? 3 : 2)) * (factorCercania >= 1.2 ? 1.1 : 0.95))));
+            aspecto += ` [Distancia: ${distanciaKm} km]`;
+            justificacion = `Distancia ${distanciaKm} km: ${justificacion}`;
+        } else if (item.aspecto.includes("ruido perimetral")) {
             if (tipoEnergia === 'solar') {
-                probDinamica = Math.max(1, item.prob - 1);
-                aspectoTexto += " [ERNC 100% Solar: Alta Aceptabilidad ESG]";
-                mitigacionTexto += " Alimentación solar elimina rechazo por emisiones.";
-            } else if (tipoEnergia === 'hibrida') {
-                probDinamica = Math.max(1, item.prob - 0.5); 
-                aspectoTexto += " [Matriz Híbrida: Mitigación ESG]";
-                mitigacionTexto += " Combinación de renovables disminuye huella indirecta.";
+                prob = Math.max(1, Number((item.prob - 1).toFixed(1)));
+                aspecto += ` [Solar + ${distanciaKm} km]`;
+            } else {
+                prob = Math.min(4, Number((item.prob * factorCercania).toFixed(1)));
+                aspecto += ` [${distanciaKm} km]`;
+            }
+            justificacion = `Distancia ${distanciaKm} km: ${justificacion}`;
+        } else if (item.aspecto.includes("estrés hídrico")) {
+            if (recircAgua >= 85) {
+                prob = Math.max(1, item.prob - 1);
+                aspecto += ` [Recirculación ${recircAgua}%]`;
             }
         }
 
-        const pis = sevDinamica * probDinamica;
+        const pis = Number((sev * prob).toFixed(1));
+        return {
+            ...item,
+            aspecto,
+            mitigacion,
+            justificacion,
+            sev,
+            prob,
+            pis
+        };
+    });
+
+    const valoresRadar = filas.map(f => Math.min(16, f.pis));
+    return { filas, valoresRadar };
+}
+
+function renderMatrizSocial() {
+    const tbody = document.getElementById('tabla-matriz-social-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const { filas, valoresRadar } = calcularMatrizDinamica();
+
+    filas.forEach(item => {
         let badgeClass = "bg-emerald-950 text-emerald-300 border-emerald-800";
         let textoRiesgo = "Bajo";
-        if (pis >= 6 && pis <= 9) {
+        if (item.pis >= 6 && item.pis <= 9) {
             badgeClass = "bg-amber-950 text-amber-300 border-amber-800";
             textoRiesgo = "Medio";
-        } else if (pis >= 12) {
+        } else if (item.pis > 9) {
             badgeClass = "bg-rose-950 text-rose-300 border-rose-800";
             textoRiesgo = "Alto";
         }
+
+        const etiquetaPositiva = item.esPositivo
+            ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px]">Positivo</span>`
+            : '';
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-slate-800/40 transition";
         tr.innerHTML = `
             <td class="p-2.5 font-semibold text-cyan-400">${item.grupo}</td>
-            <td class="p-2.5 text-slate-200">${aspectoTexto}</td>
-            <td class="p-2.5 text-center font-mono">${sevDinamica}</td>
-            <td class="p-2.5 text-center font-mono">${Number.isInteger(probDinamica) ? probDinamica : probDinamica.toFixed(1)}</td>
-            <td class="p-2.5 text-center font-bold">
-                <span class="px-2 py-0.5 rounded border text-[10px] ${badgeClass}">${pis.toFixed(1)} (${textoRiesgo})</span>
+            <td class="p-2.5 text-slate-200">${item.aspecto}${etiquetaPositiva}</td>
+            <td class="p-2.5 text-center font-mono">
+                <div class="font-bold text-white">${item.sev}</div>
+                <div class="text-[10px] text-slate-400 font-sans text-left mt-0.5 max-w-[220px]">${item.justificacion}</div>
             </td>
-            <td class="p-2.5 text-slate-300">${mitigacionTexto}</td>
+            <td class="p-2.5 text-center font-mono">${Number.isInteger(item.prob) ? item.prob : item.prob.toFixed(1)}</td>
+            <td class="p-2.5 text-center font-bold">
+                <span class="px-2 py-0.5 rounded border text-[10px] ${badgeClass}">${item.pis.toFixed(1)} (${textoRiesgo})</span>
+            </td>
+            <td class="p-2.5 text-slate-300">${item.mitigacion}</td>
             <td class="p-2.5 text-slate-400 text-[11px]">${item.responsable}</td>
         `;
         tbody.appendChild(tr);
     });
+
+    if (chartRadar && valoresRadar.length === 6) {
+        chartRadar.data.datasets[0].data = valoresRadar;
+        chartRadar.update();
+    }
 }
 
 function renderTablaComparativa(consumoEnergia, consumoAgua, emisionesCO) {
@@ -391,8 +539,8 @@ function renderTablaComparativa(consumoEnergia, consumoAgua, emisionesCO) {
     tbody.innerHTML = '';
 
     const baseEnergiaConv = (currentRelave.baseEnergia * 1.45).toFixed(1);
-    const baseAguaConv = 0.65; 
-    const baseCO2Conv = (baseEnergiaConv * 0.45).toFixed(1); 
+    const baseAguaConv = 0.65;
+    const baseCO2Conv = (baseEnergiaConv * 0.45).toFixed(1);
 
     const bioEnergia = parseFloat(consumoEnergia);
     const bioAgua = parseFloat(consumoAgua);
@@ -466,7 +614,6 @@ function renderTablaComparativa(consumoEnergia, consumoAgua, emisionesCO) {
     });
 }
 
-// RENDER TABLA CATASTRO CON BOTÓN ELIMINAR POR FILA
 function renderTable(tipoEnergia) {
     const tbody = document.getElementById('tabla-catastro-body');
     if (!tbody) return;
@@ -506,7 +653,7 @@ function importSernageominExcel(e) {
             const workbook = XLSX.read(data, { type: 'array' });
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[firstSheetName];
-            
+
             const json = XLSX.utils.sheet_to_json(worksheet);
 
             if (json.length === 0) {
@@ -514,29 +661,30 @@ function importSernageominExcel(e) {
                 return;
             }
 
-            const importedRelaves = json.map((row, idx) => ({
-                id: row['ID'] || row['id'] || row['ID Catastro'] || `CSV-${idx + 100}`,
-                nombre: row['NOMBRE_INSTALACION'] || row['Nombre'] || row['Nombre Depósito'] || row['NOMBRE_FAENA'] || `Relave CSV ${idx+1}`,
-                region: row['REGION'] || row['Region'] || row['Región'] || "Metropolitana",
-                estado: "Activo",
-                tipologia: row['TIPO_DEPOSITO'] || row['Tipologia'] || row['Tipología'] || "Tranque",
-                riesgoEstructural: row['Riesgo'] || row['Riesgo Estructural'] || "Medio",
-                tonelajeMt: parseFloat(row['TONELAJE_ACTUAL'] || row['Tonelaje (Mt)'] || row['Ton'] || 150.0),
-                solidosPercent: parseFloat(row['Sólidos (%Cp)'] || row['solidos'] || 65.0),
-                densidadPulpa: parseFloat(row['Densidad'] || 1.65),
-                ph: parseFloat(row['pH'] || 7.5),
-                leyCu: parseFloat(row['Ley Cu (%)'] || row['leyCu'] || 0.25),
-                leyFe: parseFloat(row['Ley Fe (%)'] || row['leyFe'] || 12.0),
-                leyAu: parseFloat(row['Ley Au (g/t)'] || row['leyAu'] || 0.10),
-                baseEnergia: parseFloat(row['Energía Base'] || row['baseEnergia'] || 14.0),
-                comunidades: row['Comunidades'] || "Comunidad Local Adyacente",
-                riesgosSociales: [
-                    { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 2, prob: 2, mitigacion: "Uso de EPP y extracción.", responsable: "Prevención" },
-                    { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10)", severidad: 3, prob: 3, mitigacion: "Supresión de polvo.", responsable: "Operaciones" },
-                    { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 3, prob: 2, mitigacion: "Mesas de diálogo y sin sopladores.", responsable: "Comunidades" },
-                    { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 3, prob: 3, mitigacion: "Recirculación hídrica.", responsable: "Procesos" }
-                ]
-            }));
+            const importedRelaves = json.map((row, idx) => {
+                const dist = parseFloat(row['Distancia_Km'] || row['Distancia'] || 8.0);
+                const emp = parseInt(row['Empleos'] || 45, 10);
+                return {
+                    id: row['ID'] || row['id'] || row['ID Catastro'] || `CSV-${idx + 100}`,
+                    nombre: row['NOMBRE_INSTALACION'] || row['Nombre'] || row['Nombre Depósito'] || row['NOMBRE_FAENA'] || `Relave CSV ${idx+1}`,
+                    region: row['REGION'] || row['Region'] || row['Región'] || "Metropolitana",
+                    estado: "Activo",
+                    tipologia: row['TIPO_DEPOSITO'] || row['Tipologia'] || row['Tipología'] || "Tranque",
+                    riesgoEstructural: row['Riesgo'] || row['Riesgo Estructural'] || "Medio",
+                    tonelajeMt: parseFloat(row['TONELAJE_ACTUAL'] || row['Tonelaje (Mt)'] || row['Ton'] || 150.0),
+                    solidosPercent: parseFloat(row['Sólidos (%Cp)'] || row['solidos'] || 65.0),
+                    densidadPulpa: parseFloat(row['Densidad'] || 1.65),
+                    ph: parseFloat(row['pH'] || 7.5),
+                    leyCu: parseFloat(row['Ley Cu (%)'] || row['leyCu'] || 0.25),
+                    leyFe: parseFloat(row['Ley Fe (%)'] || row['leyFe'] || 12.0),
+                    leyAu: parseFloat(row['Ley Au (g/t)'] || row['leyAu'] || 0.10),
+                    baseEnergia: parseFloat(row['Energía Base'] || row['baseEnergia'] || 14.0),
+                    distanciaComunidadKm: dist,
+                    empleosEstimados: emp,
+                    comunidades: row['Comunidades'] || "Comunidad Local Adyacente",
+                    riesgosSociales: crearCriteriosSocialesBase(dist, emp)
+                };
+            });
 
             relavesData = importedRelaves;
             saveToStorage();
@@ -545,7 +693,7 @@ function importSernageominExcel(e) {
                 currentRelave = relavesData[0];
                 document.getElementById('relave-select').value = currentRelave.id;
             }
-            updateDashboard();
+            sincronizarDistanciaYDashboard();
             alert(`¡Importación CSV/Excel exitosa! Se cargaron ${importedRelaves.length} depósitos sincronizados.`);
         } catch (err) {
             console.error("Error al procesar archivo:", err);
@@ -556,9 +704,18 @@ function importSernageominExcel(e) {
 }
 
 function exportMultiSheetExcel() {
-    const tipoEnergia = document.getElementById('select-energia').value;
     const dataMinas = relavesData.map(r => ({
-        "ID Catastro": r.id, "Nombre Depósito": r.nombre, "Región": r.region, "Tipología": r.tipologia || 'Tranque', "Tonelaje (Mt)": r.tonelajeMt, "Sólidos (%Cp)": r.solidosPercent, "Densidad": r.densidadPulpa, "pH": r.ph, "Ley Cu (%)": r.leyCu
+        "ID Catastro": r.id,
+        "Nombre Depósito": r.nombre,
+        "Región": r.region,
+        "Tipología": r.tipologia || 'Tranque',
+        "Distancia Comunidad (km)": r.distanciaComunidadKm ?? 8.0,
+        "Empleos Estimados": r.empleosEstimados ?? 45,
+        "Tonelaje (Mt)": r.tonelajeMt,
+        "Sólidos (%Cp)": r.solidosPercent,
+        "Densidad": r.densidadPulpa,
+        "pH": r.ph,
+        "Ley Cu (%)": r.leyCu
     }));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(dataMinas), "1. Catastro Minas");
@@ -573,9 +730,9 @@ function generatePDFReport() {
     document.getElementById('pdf-relave-tonelaje').textContent = `${currentRelave.tonelajeMt} Mt (${currentRelave.solidosPercent}% sól.)`;
     document.getElementById('pdf-relave-tipo').textContent = `${currentRelave.tipologia || 'Tranque'} / ${currentRelave.estado}`;
 
-    document.getElementById('pdf-minas-text').textContent = `El depósito ${currentRelave.nombre} presenta un tonelaje de ${currentRelave.tonelajeMt} Mt, con ley de Cu del ${currentRelave.leyCu}%, Fe del ${currentRelave.leyFe}% y pH de ${currentRelave.ph}.`;
+    document.getElementById('pdf-minas-text').textContent = `El depósito ${currentRelave.nombre} presenta un tonelaje de ${currentRelave.tonelajeMt} Mt, distancia a comunidad de ${currentRelave.distanciaComunidadKm ?? 8} km, ley de Cu del ${currentRelave.leyCu}%, Fe del ${currentRelave.leyFe}% y pH de ${currentRelave.ph}.`;
     document.getElementById('pdf-procesos-text').textContent = `Bajo el modelo BioElectroTor, se proyecta un consumo energético de ${document.getElementById('kpi-energia').textContent}, con emisiones de ${document.getElementById('kpi-co2').textContent} y agua fresca de ${document.getElementById('kpi-agua').textContent}.`;
-    document.getElementById('pdf-social-text').textContent = `La matriz social evaluada mediante metodología PIS (Severidad x Probabilidad) establece planes de mitigación específicos para comunidades (${currentRelave.comunidades}) y control de material particulado (MP10).`;
+    document.getElementById('pdf-social-text').textContent = `La matriz social evaluada mediante metodología PIS (Severidad x Probabilidad) considera seguridad laboral, riesgo eléctrico, empleo local (${currentRelave.empleosEstimados ?? 45} puestos), MP10, ruido y estrés hídrico para ${currentRelave.comunidades}.`;
 
     const element = document.getElementById('pdf-report-template');
     element.classList.remove('hidden');

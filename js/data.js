@@ -1,6 +1,71 @@
 const STORAGE_KEY = 'bioelectrotor_relaves_db';
 const EMISIONES_FACTOR = { red: 0.45, solar: 0.05, hibrida: 0.22 };
 
+function crearCriteriosSocialesBase(distanciaKm = 8, empleos = 45) {
+    return [
+        {
+            grupo: "Trabajadores",
+            aspecto: "Exposición a vapores y aerosoles ácidos",
+            esPositivo: false,
+            severidad: 2,
+            prob: 2,
+            justificacionSeveridad: "S=2: Posible irritación respiratoria o de mucosas si falla extracción local; controlable con EPP y ventilación.",
+            mitigacion: "Uso obligatorio de EPP respiratorio y extracción forzada.",
+            responsable: "Prevencionista de Riesgos"
+        },
+        {
+            grupo: "Trabajadores",
+            aspecto: "Accidentabilidad física y exposición a corriente eléctrica",
+            esPositivo: false,
+            severidad: 3,
+            prob: 2,
+            justificacionSeveridad: "S=3: Operación con celdas polarizadas y conexiones eléctricas conlleva riesgo de descarga o contacto físico relevante sin bloqueo/LOTO.",
+            mitigacion: "Protocolos LOTO, aislamiento de celdas, corte diferencial y capacitación eléctrica.",
+            responsable: "Prevencionista de Riesgos"
+        },
+        {
+            grupo: "Trabajadores",
+            aspecto: `Generación de empleo local (${empleos} puestos est.)`,
+            esPositivo: true,
+            severidad: empleos >= 60 ? 1 : (empleos >= 30 ? 2 : 3),
+            prob: 3,
+            justificacionSeveridad: `Criterio positivo (${empleos} empleos est.): mayor empleo local reduce brecha laboral y fortalece el vínculo con el entorno.`,
+            mitigacion: "Programas de contratación local, capacitación técnica y proveedores locales.",
+            responsable: "RR.HH. y Relacionamiento"
+        },
+        {
+            grupo: "Comunidad Local",
+            aspecto: "Material Particulado (MP10) por polvo en suspensión",
+            esPositivo: false,
+            severidad: distanciaKm < 5 ? 4 : (distanciaKm <= 12 ? 3 : 2),
+            prob: 3,
+            justificacionSeveridad: `S=${distanciaKm < 5 ? 4 : (distanciaKm <= 12 ? 3 : 2)} por cercanía (${distanciaKm} km a comunidad): menor distancia eleva exposición a resuspensión eólica.`,
+            mitigacion: "Supresión química de polvo, riego controlado y cobertura de taludes.",
+            responsable: "Área de Operaciones"
+        },
+        {
+            grupo: "Comunidad Local",
+            aspecto: "Aceptabilidad comunitaria y ruido perimetral",
+            esPositivo: false,
+            severidad: distanciaKm < 5 ? 3 : 2,
+            prob: 2,
+            justificacionSeveridad: `S=${distanciaKm < 5 ? 3 : 2} por distancia (${distanciaKm} km) y eliminación de sopladores continuos: menor cercanía aumenta sensibilidad comunitaria.`,
+            mitigacion: "Sin sopladores mecánicos ruidosos, monitoreo acústico y mesas de diálogo.",
+            responsable: "Relacionamiento Comunitario"
+        },
+        {
+            grupo: "Entorno Hídrico",
+            aspecto: "Competencia y estrés hídrico en la cuenca local",
+            esPositivo: false,
+            severidad: 3,
+            prob: 3,
+            justificacionSeveridad: "S=3: Captación de agua fresca en cuencas con estrés hídrico puede presionar disponibilidad si la recirculación es baja.",
+            mitigacion: "Maximización de recirculación de agua (>85%) y balance hídrico cerrado.",
+            responsable: "Ingeniería de Procesos"
+        }
+    ];
+}
+
 const INITIAL_RELAVES_DATA = [
     {
         id: "REL-001",
@@ -17,14 +82,10 @@ const INITIAL_RELAVES_DATA = [
         leyFe: 14.2,
         leyAu: 0.12,
         baseEnergia: 15.4,
+        distanciaComunidadKm: 6.5,
+        empleosEstimados: 60,
         comunidades: "Caimanes, Los Vilos",
-        seguridadHidrica: "Alta Vigilancia",
-        riesgosSociales: [
-            { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 2, prob: 2, mitigacion: "Uso obligatorio de EPP respiratorio y sistemas de extracción forzada.", responsable: "Prevencionista de Riesgos" },
-            { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10) por polvo en suspensión", severidad: 3, prob: 3, mitigacion: "Aplicación de polímeros aglutinantes y riego por aspersión controlada.", responsable: "Área de Operaciones" },
-            { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 3, prob: 2, mitigacion: "Eliminación de sopladores mecánicos ruidosos y mesas de diálogo.", responsable: "Relacionamiento Comunitario" },
-            { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 3, prob: 3, mitigacion: "Maximización de la tasa de recirculación de agua (>85%).", responsable: "Ingeniería de Procesos" }
-        ]
+        riesgosSociales: crearCriteriosSocialesBase(6.5, 60)
     },
     {
         id: "REL-002",
@@ -41,14 +102,10 @@ const INITIAL_RELAVES_DATA = [
         leyFe: 11.5,
         leyAu: 0.08,
         baseEnergia: 13.8,
+        distanciaComunidadKm: 4.2,
+        empleosEstimados: 35,
         comunidades: "Huechún, Tiltil",
-        seguridadHidrica: "Monitoreado",
-        riesgosSociales: [
-            { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 2, prob: 3, mitigacion: "Capacitación en manejo de reactivos y control de tiempos de exposición.", responsable: "Prevencionista de Riesgos" },
-            { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10) por polvo en suspensión", severidad: 4, prob: 3, mitigacion: "Cortinas corta-viento vegetales y sellado de taludes con biocostras.", responsable: "Área de Medio Ambiente" },
-            { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 4, prob: 3, mitigacion: "Monitoreo participativo de calidad del aire y compensación territorial.", responsable: "Relacionamiento Comunitario" },
-            { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 4, prob: 4, mitigacion: "Auditoría hídrica estricta y optimización de recirculación.", responsable: "Gerencia de Operaciones" }
-        ]
+        riesgosSociales: crearCriteriosSocialesBase(4.2, 35)
     },
     {
         id: "REL-003",
@@ -65,14 +122,10 @@ const INITIAL_RELAVES_DATA = [
         leyFe: 16.8,
         leyAu: 0.15,
         baseEnergia: 17.2,
+        distanciaComunidadKm: 11.0,
+        empleosEstimados: 75,
         comunidades: "Calama, Chiu Chiu",
-        seguridadHidrica: "Protegido",
-        riesgosSociales: [
-            { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 2, prob: 2, mitigacion: "Rotación de turnos y sistemas automatizados de control.", responsable: "Prevencionista de Riesgos" },
-            { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10) por polvo en suspensión", severidad: 3, prob: 4, mitigacion: "Supresión química de polvo en caminos y coronamiento de tranque.", responsable: "Área de Operaciones" },
-            { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 2, prob: 2, mitigacion: "Convenios de desarrollo local y fondos concursables comunales.", responsable: "Relacionamiento Comunitario" },
-            { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 4, prob: 3, mitigacion: "Uso de agua de mar desalada y recirculación avanzada.", responsable: "Ingeniería de Procesos" }
-        ]
+        riesgosSociales: crearCriteriosSocialesBase(11.0, 75)
     },
     {
         id: "REL-004",
@@ -89,14 +142,10 @@ const INITIAL_RELAVES_DATA = [
         leyFe: 9.8,
         leyAu: 0.05,
         baseEnergia: 11.5,
+        distanciaComunidadKm: 9.0,
+        empleosEstimados: 20,
         comunidades: "Rancagua, Requínoa",
-        seguridadHidrica: "Sin Riesgo Crítico",
-        riesgosSociales: [
-            { grupo: "Trabajadores", aspecto: "Exposición a vapores y aerosoles ácidos", severidad: 1, prob: 1, mitigacion: "Operación remota en depósitos inactivos de relave filtrado.", responsable: "Prevencionista de Riesgos" },
-            { grupo: "Comunidad Local", aspecto: "Material Particulado (MP10) por polvo en suspensión", severidad: 2, prob: 2, mitigacion: "Cobertura inerte de material estéril sobre tortas filtradas.", responsable: "Área de Medio Ambiente" },
-            { grupo: "Comunidad Local", aspecto: "Aceptabilidad comunitaria y ruido perimetral", severidad: 2, prob: 1, mitigacion: "Información pública transparente sobre planes de cierre.", responsable: "Relacionamiento Comunitario" },
-            { grupo: "Entorno Hídrico", aspecto: "Competencia y estrés hídrico en la cuenca local", severidad: 2, prob: 2, mitigacion: "Drenaje controlado y monitoreo de napas subterráneas.", responsable: "Geotecnia y Medio Ambiente" }
-        ]
+        riesgosSociales: crearCriteriosSocialesBase(9.0, 20)
     }
 ];
 

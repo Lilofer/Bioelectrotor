@@ -2,6 +2,15 @@ let chartLeyes = null;
 let chartProcesos = null;
 let chartRadar = null;
 
+const ETIQUETAS_RADAR_PIS = [
+    'Trabajadores: Vapores/Ácidos',
+    'Trabajadores: Eléctrico/Accid.',
+    'Trabajadores: Brecha Empleo (+)',
+    'Impacto Comunidad MP10',
+    'Impacto Comunidad Ruido',
+    'Entorno Hídrico'
+];
+
 function initCharts() {
     const ctxLeyes = document.getElementById('chart-leyes').getContext('2d');
     chartLeyes = new Chart(ctxLeyes, {
@@ -50,13 +59,14 @@ function initCharts() {
     chartRadar = new Chart(ctxRadar, {
         type: 'radar',
         data: {
-            labels: ['Estabilidad Geotécnica', 'Riesgo Químico/pH', 'Conflicto Social', 'Impacto MP10', 'Escasez Hídrica'],
+            labels: ETIQUETAS_RADAR_PIS,
             datasets: [{
-                label: 'Índice de Riesgo (1-5)',
-                data: [3, 2, 4, 3, 2],
-                backgroundColor: 'rgba(6, 182, 212, 0.2)',
-                borderColor: '#06b6d4',
-                pointBackgroundColor: '#06b6d4'
+                label: 'Puntaje PIS (0-16)',
+                data: [4, 6, 6, 9, 6, 9],
+                backgroundColor: 'rgba(34, 211, 238, 0.22)',
+                borderColor: '#22d3ee',
+                pointBackgroundColor: '#22d3ee',
+                borderWidth: 2
             }]
         },
         options: {
@@ -66,13 +76,19 @@ function initCharts() {
                 r: {
                     angleLines: { color: '#334155' },
                     grid: { color: '#334155' },
-                    pointLabels: { color: '#94a3b8', font: { size: 10 } },
-                    ticks: { display: false, backdropColor: 'transparent' },
+                    pointLabels: { color: '#cbd5e1', font: { size: 10 } },
+                    ticks: {
+                        color: '#94a3b8',
+                        backdropColor: 'transparent',
+                        stepSize: 4
+                    },
                     suggestedMin: 0,
-                    suggestedMax: 5
+                    suggestedMax: 16
                 }
             },
-            plugins: { legend: { display: false } }
+            plugins: {
+                legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+            }
         }
     });
 }

@@ -21,11 +21,11 @@
             <div class="flex items-center space-x-3">
                 <i class="fa-solid fa-bolt text-yellow-400 text-2xl"></i>
                 <div>
-                    <h1 class="text-xl font-bold tracking-wide text-white">BioElectroTor <span class="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded ml-2">v3.0 Pro</span></h1>
+                    <h1 class="text-xl font-bold tracking-wide text-white">BioElectroTor <span class="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded ml-2">v3.1 Pro</span></h1>
                     <p class="text-xs text-slate-400">Plataforma Interdisciplinaria de Evaluación Geo-Electroquímica y Matriz Social de Relaves</p>
                 </div>
             </div>
-            
+
             <div class="flex items-center space-x-2">
                 <label for="input-excel-sernageomin" class="bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer font-medium px-3 py-1.5 rounded text-xs transition flex items-center gap-1.5 shadow border border-slate-700">
                     <i class="fa-solid fa-file-import text-cyan-400"></i> Importar CSV / Excel
@@ -46,7 +46,6 @@
     </header>
 
     <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <!-- Sidebar Controles -->
         <aside class="lg:col-span-1 bg-cardbg p-5 rounded-xl border border-slate-800 flex flex-col gap-5 shadow-lg h-fit">
             <div>
                 <label for="relave-select" class="block text-xs font-semibold text-cyan-400 uppercase tracking-wider mb-2">
@@ -90,7 +89,7 @@
             <hr class="border-slate-800">
 
             <div>
-                <h3 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider mb-3">Modelo Electroquímico</h3>
+                <h3 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider mb-3">Modelo Electroquímico y Entorno</h3>
                 <div class="mb-3">
                     <label class="block text-xs text-slate-300 mb-1">Matriz Energética</label>
                     <select id="select-energia" class="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded p-2 text-xs">
@@ -111,14 +110,17 @@
                     <div class="flex justify-between text-xs text-slate-300 mb-1"><span>Densidad Corriente</span><span id="val-corriente" class="font-bold text-emerald-400 font-mono">120 A/m²</span></div>
                     <input type="range" id="slider-corriente" min="50" max="300" step="5" value="120" class="w-full accent-emerald-400 bg-slate-900 cursor-pointer">
                 </div>
-                <div class="mb-2">
+                <div class="mb-3">
                     <div class="flex justify-between text-xs text-slate-300 mb-1"><span>Recirculación Agua</span><span id="val-agua" class="font-bold text-cyan-400 font-mono">85%</span></div>
                     <input type="range" id="slider-agua" min="50" max="98" step="1" value="85" class="w-full accent-cyan-400 bg-slate-900 cursor-pointer">
+                </div>
+                <div class="mb-2">
+                    <div class="flex justify-between text-xs text-slate-300 mb-1"><span>Distancia a Comunidad</span><span id="val-distancia" class="font-bold text-rose-400 font-mono">6.5 km</span></div>
+                    <input type="range" id="slider-distancia" min="1" max="30" step="0.5" value="6.5" class="w-full accent-rose-400 bg-slate-900 cursor-pointer">
                 </div>
             </div>
         </aside>
 
-        <!-- Dashboard Central -->
         <section class="lg:col-span-3 space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div class="bg-cardbg p-4 rounded-xl border border-slate-800 flex items-center space-x-4 shadow relative overflow-hidden">
@@ -143,7 +145,6 @@
                 </div>
             </div>
 
-            <!-- Pestañas -->
             <div class="bg-cardbg rounded-xl border border-slate-800 shadow-lg overflow-hidden">
                 <div class="flex border-b border-slate-800 bg-slate-900/50 overflow-x-auto">
                     <button class="tab-btn active text-cyan-400 border-b-2 border-cyan-400 px-5 py-3 font-medium text-sm flex items-center gap-2 whitespace-nowrap" data-tab="tab-minas"><i class="fa-solid fa-cubes"></i> Ing. Civil de Minas</button>
@@ -153,7 +154,6 @@
                 </div>
 
                 <div class="p-5">
-                    <!-- TAB 1 -->
                     <div id="tab-minas" class="tab-content">
                         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div>
@@ -176,7 +176,6 @@
                         </div>
                     </div>
 
-                    <!-- TAB 2 -->
                     <div id="tab-procesos" class="tab-content hidden">
                         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div class="space-y-3">
@@ -197,23 +196,35 @@
                         </div>
                     </div>
 
-                    <!-- TAB 3 -->
                     <div id="tab-riesgos" class="tab-content hidden space-y-6">
                         <div class="bg-cardbg p-5 rounded-xl border border-slate-800 space-y-4">
-                            <h4 class="text-sm font-bold text-slate-200 uppercase tracking-wider">Matriz de Severidad x Probabilidad (PIS) & Mitigación Social</h4>
+                            <div class="flex flex-wrap justify-between items-center gap-2">
+                                <h4 class="text-sm font-bold text-slate-200 uppercase tracking-wider">Matriz de Severidad x Probabilidad (PIS) & Mitigación Social</h4>
+                                <span id="encuesta-bd-status" class="text-[11px] text-cyan-300 bg-cyan-950/60 border border-cyan-800/60 px-2.5 py-1 rounded">Sincronizado con modelo dinámico y encuesta</span>
+                            </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left text-xs border-collapse">
                                     <thead class="bg-slate-900 text-slate-400 uppercase font-mono">
-                                        <tr><th class="p-2.5">Grupo</th><th class="p-2.5">Aspecto / Indicador</th><th class="p-2.5 text-center">Sev</th><th class="p-2.5 text-center">Prob</th><th class="p-2.5 text-center">PIS</th><th class="p-2.5">Mitigación</th><th class="p-2.5">Responsable</th></tr>
+                                        <tr>
+                                            <th class="p-2.5">Grupo</th>
+                                            <th class="p-2.5">Aspecto / Indicador</th>
+                                            <th class="p-2.5 text-center">Sev & Justificación</th>
+                                            <th class="p-2.5 text-center">Prob</th>
+                                            <th class="p-2.5 text-center">PIS</th>
+                                            <th class="p-2.5">Mitigación</th>
+                                            <th class="p-2.5">Responsable</th>
+                                        </tr>
                                     </thead>
                                     <tbody id="tabla-matriz-social-body" class="divide-y divide-slate-800 text-slate-300"></tbody>
                                 </table>
                             </div>
                         </div>
-                        <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-800"><div class="relative h-56"><canvas id="chart-radar-riesgos"></canvas></div></div>
+                        <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-800">
+                            <h4 class="text-xs font-semibold text-slate-300 mb-2">Perfil PIS de Matriz Social (Escala 0 - 16)</h4>
+                            <div class="relative h-64"><canvas id="chart-radar-riesgos"></canvas></div>
+                        </div>
                     </div>
 
-                    <!-- TAB 4 -->
                     <div id="tab-comparacion" class="tab-content hidden space-y-6">
                         <div class="bg-cardbg p-5 rounded-xl border border-slate-800 space-y-4">
                             <div class="flex flex-wrap justify-between items-center gap-2">
@@ -233,7 +244,6 @@
                 </div>
             </div>
 
-            <!-- Tabla Catastro -->
             <div class="bg-cardbg rounded-xl border border-slate-800 p-5 shadow-lg">
                 <h3 class="text-sm font-bold text-white mb-4 flex items-center justify-between">
                     <span><i class="fa-solid fa-table text-cyan-400 mr-2"></i> Catastro Depósitos de Relaves Chile</span>
@@ -261,7 +271,6 @@
         </section>
     </main>
 
-    <!-- Modal Agregar -->
     <div id="modal-agregar" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 items-center justify-center hidden p-4">
         <div class="bg-cardbg border border-slate-700 rounded-xl p-6 w-full max-w-lg shadow-2xl relative">
             <button id="btn-close-modal" class="absolute top-4 right-4 text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
@@ -294,8 +303,10 @@
                     <div><label class="block text-slate-400 mb-1">Ley Fe (%)</label><input type="number" id="add-ley-fe" step="0.1" required value="12.0" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
                     <div><label class="block text-slate-400 mb-1">Ley Au (g/t)</label><input type="number" id="add-ley-au" step="0.01" required value="0.10" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div><label class="block text-slate-400 mb-1">Energía Base (kWh/t)</label><input type="number" id="add-energia" step="0.1" required value="14.0" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
+                <div class="grid grid-cols-4 gap-3">
+                    <div><label class="block text-slate-400 mb-1">Energía Base</label><input type="number" id="add-energia" step="0.1" required value="14.0" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
+                    <div><label class="block text-slate-400 mb-1">Dist. (km)</label><input type="number" id="add-distancia" step="0.5" required value="8.0" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
+                    <div><label class="block text-slate-400 mb-1">Empleos est.</label><input type="number" id="add-empleos" step="1" required value="45" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
                     <div><label class="block text-slate-400 mb-1">Comunidades</label><input type="text" id="add-comunidades" required value="Comunidad Local" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-slate-100"></div>
                 </div>
                 <div class="pt-3 flex justify-end gap-2 border-t border-slate-800">
@@ -306,7 +317,6 @@
         </div>
     </div>
 
-    <!-- Template PDF -->
     <div id="pdf-report-template" class="hidden bg-white text-slate-900 p-8 font-sans max-w-2xl mx-auto space-y-6">
         <div class="border-b-2 border-slate-800 pb-4 flex justify-between items-center">
             <div><h1 class="text-2xl font-bold">BioElectroTor Capstone Project</h1><p class="text-sm text-slate-600">Informe Ejecutivo</p></div>
