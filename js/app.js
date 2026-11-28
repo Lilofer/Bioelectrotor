@@ -175,6 +175,7 @@ async function cargarEncuestaDesdeBD(depositoId) {
         const data = await resp.json();
 
         if (!data.consolidado || !currentRelave) {
+            currentRelave.totalEncuestas = 0;
             if (statusEl) {
                 statusEl.className = "text-[11px] text-amber-300 bg-amber-950/60 border border-amber-800/60 px-2.5 py-1 rounded";
                 statusEl.textContent = "Sin respuestas de Google Forms en BD (usando base del modelo).";
@@ -494,11 +495,15 @@ function updateDashboard() {
     renderMatrizSocial();
     renderTablaComparativa(consumoEnergiaTotal, consumoAguaFresca, emisionesCO2);
 
-    chartLeyes.data.datasets[0].data = [currentRelave.leyCu, currentRelave.leyFe, currentRelave.leyAu * 10];
-    chartLeyes.update();
+    if (chartLeyes) {
+        chartLeyes.data.datasets[0].data = [currentRelave.leyCu, currentRelave.leyFe, currentRelave.leyAu * 10];
+        chartLeyes.update();
+    }
 
-    chartProcesos.data.datasets[0].data = [consumoEnergiaTotal, consumoAguaFresca * 10, emisionesCO2];
-    chartProcesos.update();
+    if (chartProcesos) {
+        chartProcesos.data.datasets[0].data = [consumoEnergiaTotal, consumoAguaFresca * 10, emisionesCO2];
+        chartProcesos.update();
+    }
 
     renderTable(tipoEnergia);
 }
@@ -761,7 +766,7 @@ function importSernageominExcel(e) {
                 const dist = parseFloat(row['Distancia_Km'] || row['Distancia'] || 8.0);
                 const emp = parseInt(row['Empleos'] || 45, 10);
                 return {
-                    id: row['ID'] || row['id'] || row['ID Catastro'] || `CSV-${idx + 100}`,
+                    id: normalizarIdRelave(row['ID'] || row['id'] || row['ID Catastro'] || `CSV-${idx + 100}`),
                     nombre: row['NOMBRE_INSTALACION'] || row['Nombre'] || row['Nombre Depósito'] || row['NOMBRE_FAENA'] || `Relave CSV ${idx+1}`,
                     region: row['REGION'] || row['Region'] || row['Región'] || "Metropolitana",
                     estado: "Activo",
@@ -820,18 +825,122 @@ function exportMultiSheetExcel() {
 
 function generatePDFReport() {
     if (!currentRelave) return;
-    document.getElementById('pdf-date').textContent = new Date().toLocaleDateString('es-CL');
-    document.getElementById('pdf-relave-nombre').textContent = currentRelave.nombre;
-    document.getElementById('pdf-relave-region').textContent = `Región de ${currentRelave.region}`;
-    document.getElementById('pdf-relave-tonelaje').textContent = `${currentRelave.tonelajeMt} Mt (${currentRelave.solidosPercent}% sól.)`;
-    document.getElementById('pdf-relave-tipo').textContent = `${currentRelave.tipologia || 'Tranque'} / ${currentRelave.estado}`;
 
-    document.getElementById('pdf-minas-text').textContent = `El depósito ${currentRelave.nombre} presenta un tonelaje de ${currentRelave.tonelajeMt} Mt, distancia a comunidad de ${currentRelave.distanciaComunidadKm ?? 8} km, ley de Cu del ${currentRelave.leyCu}%, Fe del ${currentRelave.leyFe}% y pH de ${currentRelave.ph}.`;
-    document.getElementById('pdf-procesos-text').textContent = `Bajo el modelo BioElectroTor, se proyecta un consumo energético de ${document.getElementById('kpi-energia').textContent}, con emisiones de ${document.getElementById('kpi-co2').textContent} y agua fresca de ${document.getElementById('kpi-agua').textContent}.`;
-    document.getElementById('pdf-social-text').textContent = `La matriz social evaluada mediante metodología PIS (Severidad x Probabilidad) considera seguridad laboral, riesgo eléctrico, empleo local (${currentRelave.empleosEstimados ?? 45} puestos), MP10, ruido y estrés hídrico para ${currentRelave.comunidades}.`;
+    const fechaHoy = new Date().toLocaleDateString('es-CL');
+    const totalEncuestas = currentRelave.totalEncuestas || 0;
+    const fuenteMatriz = totalEncuestas > 0
+        ? `Consolidado de ${totalEncuestas} ${totalEncuestas === 1 ? 'encuesta' : 'encuestas'} en PostgreSQL vía Google Forms`
+        : `Modelo base semicuantitativo (sin encuestas registradas en BD para ${currentRelave.id})`;
+
+    const distanciaKm = parseFloat(document.getElementById('slider-distancia')?.value ?? currentRelave.distanciaComunidadKm ?? 8.0);
+    const empleos = currentRelave.empleosEstimados ?? 45;
+    const energiaTxt = document.getElementById('kpi-energia')?.textContent.trim() || '-';
+    const aguaTxt = document.getElementById('kpi-agua')?.textContent.trim() || '-';
+    const co2Txt = document.getElementById('kpi-co2')?.textContent.trim() || '-';
+
+    const { filas } = calcularMatrizDinamica();
+
+    const clasificarPIS = (pis, esPositivo) => {
+        if (esPositivo) {
+            return pis <= 3 ? 'Favorable / Alto Aporte' : (pis <= 6 ? 'Moderado / Aporte Parcial' : 'Bajo Aporte');
+        }
+        if (pis > 9) return 'Crítico / Alto (PIS > 9)';
+        if (pis >= 6) return 'Moderado / Medio (6.0 - 9.0)';
+        return 'Controlado / Bajo (< 6.0)';
+    };
+
+    const criticos = filas.filter(f => !f.esPositivo && f.pis > 9);
+    const moderados = filas.filter(f => !f.esPositivo && f.pis >= 6 && f.pis <= 9);
+    const positivos = filas.filter(f => f.esPositivo);
+
+    const resumenCriticosTxt = criticos.length > 0
+        ? criticos.map(c => `${c.aspecto} (PIS ${c.pis.toFixed(1)})`).join('; ')
+        : 'Ningún criterio supera el umbral crítico (PIS > 9.0) bajo las condiciones actuales.';
+
+    const resumenModeradosTxt = moderados.length > 0
+        ? moderados.map(m => `${m.aspecto} (PIS ${m.pis.toFixed(1)})`).join('; ')
+        : 'Sin criterios en franja media.';
+
+    const resumenPositivosTxt = positivos.length > 0
+        ? positivos.map(p => `${p.aspecto} — ${p.justificacion}`).join(' | ')
+        : `Empleo local estimado: ${empleos} puestos.`;
+
+    const detalleCriteriosHtml = filas.map(f => {
+        const sevFmt = Number.isInteger(f.sev) ? f.sev : f.sev.toFixed(1);
+        const probFmt = Number.isInteger(f.prob) ? f.prob : f.prob.toFixed(1);
+        const estadoFmt = clasificarPIS(f.pis, f.esPositivo);
+
+        return `
+            <div style="border:1px solid #cbd5e1; border-radius:6px; padding:8px 10px; margin-bottom:8px; background:#f8fafc; page-break-inside:avoid;">
+                <div style="font-size:11px; font-weight:700; color:#0f172a; margin-bottom:3px;">
+                    [${f.grupo}] ${f.aspecto}
+                </div>
+                <div style="font-size:10px; color:#334155; margin-bottom:4px;">
+                    <strong>Severidad (S):</strong> ${sevFmt} &nbsp;|&nbsp;
+                    <strong>Probabilidad (P):</strong> ${probFmt} &nbsp;|&nbsp;
+                    <strong>PIS (S×P):</strong> ${f.pis.toFixed(1)} &nbsp;|&nbsp;
+                    <strong>Evaluación:</strong> ${estadoFmt} &nbsp;|&nbsp;
+                    <strong>Responsable:</strong> ${f.responsable}
+                </div>
+                <div style="font-size:10px; color:#1e293b; margin-bottom:3px;">
+                    <strong>Evidencia / Justificación registrada:</strong> ${f.justificacion}
+                </div>
+                <div style="font-size:10px; color:#0f766e;">
+                    <strong>Control y mitigación:</strong> ${f.mitigacion}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('pdf-date').textContent = fechaHoy;
+    document.getElementById('pdf-relave-nombre').textContent = `${currentRelave.nombre} (${currentRelave.id})`;
+    document.getElementById('pdf-relave-region').textContent = `Región de ${currentRelave.region} — Comunidades: ${currentRelave.comunidades || 'No especificada'}`;
+    document.getElementById('pdf-relave-tonelaje').textContent = `${currentRelave.tonelajeMt} Mt (${currentRelave.solidosPercent}% sólidos, densidad ${currentRelave.densidadPulpa} t/m³)`;
+    document.getElementById('pdf-relave-tipo').textContent = `${currentRelave.tipologia || 'Tranque'} / Estado: ${currentRelave.estado} / Riesgo estructural: ${currentRelave.riesgoEstructural || 'N/D'}`;
+
+    document.getElementById('pdf-minas-text').innerHTML = `
+        El depósito <strong>${currentRelave.nombre}</strong> (ID: <strong>${currentRelave.id}</strong>) se ubica en la <strong>Región de ${currentRelave.region}</strong>, con una distancia efectiva a la comunidad de <strong>${distanciaKm.toFixed(1)} km</strong> y área de influencia declarada en <strong>${currentRelave.comunidades || 'entorno local'}</strong>.
+        Cuenta con un inventario de <strong>${currentRelave.tonelajeMt} Mt</strong>, porcentaje de sólidos de <strong>${currentRelave.solidosPercent}%</strong>, densidad de pulpa de <strong>${currentRelave.densidadPulpa} t/m³</strong>, pH <strong>${currentRelave.ph}</strong> y leyes de <strong>${currentRelave.leyCu}% Cu</strong>, <strong>${currentRelave.leyFe}% Fe</strong> y <strong>${currentRelave.leyAu} g/t Au</strong>.
+    `;
+
+    document.getElementById('pdf-procesos-text').innerHTML = `
+        En el escenario simulado actual, BioElectroTor proyecta un consumo energético específico de <strong>${energiaTxt}</strong>, un consumo de agua fresca de <strong>${aguaTxt}</strong> y emisiones operacionales de <strong>${co2Txt}</strong>.
+        Estos indicadores se evalúan junto a la matriz social para contrastar el desempeño técnico-operativo frente a la exposición territorial y laboral.
+    `;
+
+    document.getElementById('pdf-social-text').innerHTML = `
+        <p style="margin:0 0 6px 0;">
+            <strong>Origen y respaldo de datos:</strong> ${fuenteMatriz}. Distancia promedio considerada: <strong>${distanciaKm.toFixed(1)} km</strong>; empleos locales estimados: <strong>${empleos} personas</strong>.
+        </p>
+        <p style="margin:0 0 6px 0;">
+            <strong>Hallazgos críticos (PIS &gt; 9.0):</strong> ${resumenCriticosTxt}
+        </p>
+        <p style="margin:0 0 6px 0;">
+            <strong>Hallazgos moderados (PIS 6.0 - 9.0):</strong> ${resumenModeradosTxt}
+        </p>
+        <p style="margin:0 0 8px 0;">
+            <strong>Dimensión de valor compartido / empleo:</strong> ${resumenPositivosTxt}
+        </p>
+        <div style="margin-top:8px;">
+            <div style="font-size:11px; font-weight:700; color:#0f172a; margin-bottom:5px;">
+                Detalle analítico por criterio de la Matriz Social (PIS = Severidad × Probabilidad):
+            </div>
+            ${detalleCriteriosHtml}
+        </div>
+    `;
 
     const element = document.getElementById('pdf-report-template');
     element.classList.remove('hidden');
-    const opt = { margin: 0.5, filename: `Informe_Ejecutivo_${currentRelave.id}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' } };
-    html2pdf().set(opt).from(element).save().then(() => { element.classList.add('hidden'); });
+    const opt = {
+        margin: 0.45,
+        filename: `Informe_BioElectroTor_${currentRelave.id}_${new Date().toISOString().slice(0, 10)}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+    };
+
+    html2pdf().set(opt).from(element).save().then(() => {
+        element.classList.add('hidden');
+    });
 }
