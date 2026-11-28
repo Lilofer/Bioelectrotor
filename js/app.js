@@ -53,6 +53,72 @@ function deleteRelave(id) {
     sincronizarDistanciaYDashboard();
 }
 
+function normalizarIdRelave(valor) {
+    return String(valor || '').trim().toUpperCase();
+}
+
+function buscarRelavePorId(id) {
+    const idNorm = normalizarIdRelave(id);
+    if (!idNorm) return null;
+    return relavesData.find(r => normalizarIdRelave(r.id) === idNorm) || null;
+}
+
+function sugerirSiguienteIdRelave() {
+    let maxNum = 0;
+    relavesData.forEach(r => {
+        const match = String(r.id || '').match(/(\d+)/);
+        if (match) {
+            const num = parseInt(match[1], 10);
+            if (num > maxNum) maxNum = num;
+        }
+    });
+    return `REL-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+function validarIdRelaveEnTiempoReal() {
+    const inputId = document.getElementById('add-id');
+    const form = document.getElementById('form-nuevo-relave');
+    if (!inputId || !form) return true;
+
+    let avisoEl = document.getElementById('add-id-warning');
+    if (!avisoEl) {
+        avisoEl = document.createElement('p');
+        avisoEl.id = 'add-id-warning';
+        avisoEl.className = 'text-[11px] mt-1 hidden';
+        inputId.insertAdjacentElement('afterend', avisoEl);
+    }
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const existente = buscarRelavePorId(inputId.value);
+
+    if (existente) {
+        inputId.classList.add('border-rose-500', 'focus:border-rose-500');
+        inputId.classList.remove('border-slate-700', 'border-emerald-500');
+        avisoEl.className = 'text-[11px] mt-1 text-rose-400 font-medium';
+        avisoEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Ya existe un relave con el ID <strong>${existente.id}</strong> (${existente.nombre}). Prueba con <strong>${sugerirSiguienteIdRelave()}</strong>.`;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        return false;
+    }
+
+    inputId.classList.remove('border-rose-500', 'focus:border-rose-500');
+    if (normalizarIdRelave(inputId.value) !== '') {
+        inputId.classList.add('border-emerald-500');
+    } else {
+        inputId.classList.remove('border-emerald-500');
+    }
+
+    avisoEl.className = 'text-[11px] mt-1 hidden';
+    avisoEl.textContent = '';
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+    return true;
+}
+
 function populateSelect() {
     const select = document.getElementById('relave-select');
     const filterTipo = document.getElementById('filter-tipologia').value;
@@ -288,7 +354,17 @@ function setupEventListeners() {
         openModalBtn.addEventListener('click', () => {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            const inputId = document.getElementById('add-id');
+            if (inputId && !inputId.value.trim()) {
+                inputId.placeholder = `Ej: ${sugerirSiguienteIdRelave()}`;
+            }
+            validarIdRelaveEnTiempoReal();
         });
+    }
+
+    const inputAddId = document.getElementById('add-id');
+    if (inputAddId) {
+        inputAddId.addEventListener('input', validarIdRelaveEnTiempoReal);
     }
 
     const closeModal = () => {
@@ -301,12 +377,19 @@ function setupEventListeners() {
 
     document.getElementById('form-nuevo-relave').addEventListener('submit', (e) => {
         e.preventDefault();
+
+        if (!validarIdRelaveEnTiempoReal()) {
+            document.getElementById('add-id').focus();
+            return;
+        }
+
+        const idLimpio = normalizarIdRelave(document.getElementById('add-id').value);
         const distanciaKm = parseFloat(document.getElementById('add-distancia').value) || 8.0;
         const empleos = parseInt(document.getElementById('add-empleos').value, 10) || 45;
 
         const nuevoRelave = {
-            id: document.getElementById('add-id').value,
-            nombre: document.getElementById('add-nombre').value,
+            id: idLimpio,
+            nombre: document.getElementById('add-nombre').value.trim(),
             region: document.getElementById('add-region').value,
             estado: "Activo",
             tipologia: document.getElementById('add-tipologia').value,
@@ -334,6 +417,7 @@ function setupEventListeners() {
         sincronizarDistanciaYDashboard();
         closeModal();
         e.target.reset();
+        validarIdRelaveEnTiempoReal();
     });
 
     document.getElementById('input-excel-sernageomin').addEventListener('change', importSernageominExcel);
